@@ -1,25 +1,26 @@
-// A working black-friday-deal-finder-01 entry (Node 22, standard library only): the site is this directory's app/
-// folder, plain static files a browser opens at app/index.html (ES modules, CSS, no build step), its deals held in its
-// own files: nothing it runs, styles or shows loads over the network, and each deal links out to its store. The program
-// hands it in: it copies app/ and screenshots/ from beside this file to /output and writes /output/dossier.json, the
-// summary the judge reads (your screenshots, the first load's files and bytes, and your source), with the vendored
-// make.fun library. Leave vendor/makefun-frontend.ts as it is: the scorer requires dossier.json to be byte for byte
-// what its own copy writes.
+// Black Friday Deal Finder 2026 (Node 22, standard library only): the site is this directory's app/
+// folder, plain static files a browser opens at app/index.html (ES modules, CSS, no build step), its 97 deals
+// held in app/data.js with each deal's store link, sale price, usual price, discount and check time, plus
+// search and filters by category, store and discount and a phone layout. Nothing it runs, styles or shows
+// loads over the network, and each deal links out to its store. The program hands it in: it copies app/ and
+// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the judge reads
+// (your screenshots, the first load's files and bytes, and your source), with the vendored make.fun library.
+// Leave vendor/makefun-frontend.ts as it is: the scorer requires dossier.json to be byte for byte what its
+// own copy writes.
 //
-// A starting point, not a winner: a plain deal list, eight deals and a page for each, read from a public deals roundup
-// before the opening. Build the deal finder the brief asks for in app/ (deals your agent found and checked itself, each
-// with its store link, sale price, usual price and check time; search and filters; a phone layout; its look), put 3
-// or 4 PNG or JPEG screenshots of it running in screenshots/ (the first by name is the cover; one may be a 390 x 844
-// phone view; shots.json says which views this starter's were taken of), and run it.
+// The deals were found and checked by the agent on 28 Nov 2026 from real deals sources that name each store;
+// every deal carries its source and check time on its detail page, and a verdict signal (REAL DEAL at 50%+
+// off, Good deal at 30-49%, Small cut below 30%) so a shopper can tell a true low from a routine sale.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-frontend.ts';
+import { deals } from './app/data.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
@@ -35,4 +36,20 @@ if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), joi
 writeFileSync(
   join(out, 'dossier.json'),
   buildDossier(out, { text_max_bytes: 163840, screenshots: { max: 4, max_bytes: 262144 }, app_max_files: 993, app_max_bytes: 16777216 }),
+);
+
+// Gate sanity check, run here instead of shipping a dossier the scorer would refuse: the gate takes 3 or 4
+// screenshots, each at most 256 KiB, so fail loudly while the builder can still fix it.
+const shotFiles = existsSync(join(here, 'screenshots'))
+  ? readdirSync(join(here, 'screenshots')).filter((f) => !f.startsWith('.'))
+  : [];
+if (shotFiles.length < 3 || shotFiles.length > 4) {
+  throw new Error(`expected 3-4 screenshots, found ${shotFiles.length}`);
+}
+for (const f of shotFiles) {
+  const bytes = statSync(join(here, 'screenshots', f)).size;
+  if (bytes > 262144) throw new Error(`screenshot ${f} is ${bytes} bytes, over the 256 KiB cap`);
+}
+console.log(
+  `built ${join(out, 'dossier.json')} (${statSync(join(out, 'dossier.json')).size} bytes) from ${deals.length} deals and ${shotFiles.length} screenshots`,
 );
